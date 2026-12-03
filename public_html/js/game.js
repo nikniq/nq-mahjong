@@ -205,8 +205,8 @@
     };
     // Normal games and the daily deal are saved in separate slots, so starting
     // one never throws away the other.
-    const SAVE = 'nq.save', SAVE_DAILY = 'nq.save.daily', BEST = 'nq.best', PENDING = 'nq.pending',
-        LAYOUT = 'nq.layout', PREFS = 'nq.prefs', DAILY_DONE = 'nq.daily.done', ACH = 'nq.achievements';
+    const SAVE = 'nq.save', SAVE_DAILY = 'nq.save.daily', SAVE_ARCHIVE = 'nq.save.archive', BEST = 'nq.best', PENDING = 'nq.pending',
+        LAYOUT = 'nq.layout', PREFS = 'nq.prefs', DAILY_DONE = 'nq.daily.done', ARCHIVE_DONE = 'nq.archive.done', ACH = 'nq.achievements';
 
     const el = {
         board: $('board'), wrap: $('board-wrap'), notice: $('notice'), toast: $('toast'),
@@ -216,7 +216,7 @@
         dialog: $('win-dialog'), pause: $('pause-overlay'), pauseBtn: $('btn-pause'), menu: $('game-menu'),
     };
 
-    const prefs = Object.assign({ sound: true, dim: false }, store.get(PREFS) || {});
+    const prefs = Object.assign({ sound: true, dim: false, assist: true, theme: 'ivory' }, store.get(PREFS) || {});
 
     let G = null;        // game state
     let selected = null; // tile id
@@ -345,13 +345,17 @@
         el.board.style.height = (maxY * v + (maxZ + 1) * d) + 'px';
         el.board.style.setProperty('--d', d.toFixed(2) + 'px');
         el.board.classList.toggle('dim', prefs.dim);
+        el.board.dataset.theme = prefs.theme;
+        // Free partners of the selected tile glow, if the player wants the help.
+        const sel = selected === null ? null : G.tiles[selected];
+        const partner = (t) => prefs.assist && sel && t !== sel && FACES[t.face].key === FACES[sel.face].key;
 
         const frag = document.createDocumentFragment();
         for (const t of tiles) {
             const free = isFree(t, tiles);
             const b = document.createElement('button');
             b.type = 'button';
-            b.className = 'tile' + (free ? '' : ' blocked') + (t.id === selected ? ' selected' : '') + (hinted.includes(t.id) ? ' hint' : '');
+            b.className = 'tile' + (free ? '' : ' blocked') + (t.id === selected ? ' selected' : '') + (hinted.includes(t.id) ? ' hint' : '') + (free && partner(t) ? ' partner' : '');
             b.dataset.id = t.id;
             b.setAttribute('aria-label', FACES[t.face].label + (free ? '' : ', blocked'));
             b.style.cssText = `left:${t.x * u + (maxZ - t.z) * d}px;top:${t.y * v + (maxZ - t.z) * d}px;`
@@ -378,6 +382,7 @@
         $('btn-undo').disabled = !G.moves.length || G.done;
         $('btn-hint').disabled = $('btn-shuffle').disabled = el.pauseBtn.disabled = G.done || tiles.length === 0;
         el.dailyBadge.hidden = !G.daily;
+        el.dailyBadge.textContent = isReplay() ? '☀ Replay · ' + G.daily : '☀ Daily deal';
         el.layoutWrap.hidden = !!G.daily;
 
         if (!G.done && tiles.length && moves === 0) {
@@ -462,7 +467,8 @@
 
     /* ---------- persistence ---------- */
 
-    function slot() { return G.daily ? SAVE_DAILY : SAVE; }
+    const isReplay = () => !!G.daily && G.daily !== today();
+    function slot() { return G.daily ? (isReplay() ? SAVE_ARCHIVE : SAVE_DAILY) : SAVE; }
 
     function save() {
         if (G.done) return store.del(slot());
@@ -479,6 +485,7 @@
         const s = store.get(key);
         if (!s || s.v !== 1 || !LAYOUTS[s.layout] || !CFG.layouts[s.layout]) return false;
         if (key === SAVE_DAILY && s.daily !== today()) return false;
+        if (key === SAVE_ARCHIVE && s.daily !== restore.want) return false;
         const tiles = LAYOUTS[s.layout]().map((p, id) => ({ id, x: p.x, y: p.y, z: p.z, face: s.faces[id], removed: false }));
         if (tiles.some((t) => !FACES[t.face])) return false;
         for (const id of s.removed) if (tiles[id]) tiles[id].removed = true;
@@ -495,7 +502,7 @@
     /* ---------- game flow ---------- */
 
     function setUrl() {
-        const url = G.daily ? CFG.urls.play + '?daily=1' : CFG.urls.play;
+        const url = G.daily ? CFG.urls.play + '?daily=' + (isReplay() ? G.daily : '1') : CFG.urls.play;
         if (location.pathname + location.search !== new URL(url, location.href).pathname + new URL(url, location.href).search) {
             history.replaceState(null, '', url);
         }
@@ -524,6 +531,29 @@
     }
 
     /** Resume today's daily deal if one is in progress, otherwise deal it. */
+    /** A past daily deal: same board as everyone had that day, but unranked. */
+    function startArchive(date) {
+        restore.want = date;
+        if (!restore(SAVE_ARCHIVE)) newGame(CFG.daily.layout, dailySeed(date), date);
+        else begin();
+        toast('Replaying the ' + date + ' deal, just for fun. Only today\'s deal is ranked.');
+    }
+
+    function archiveDates() {
+        const out = [], d = new Date(today() + 'T00:00:00Z');
+        for (let i = 1; i <= 30; i++) { d.setUTCDate(d.getUTCDate() - 1); out.push(d.toISOString().slice(0, 10)); }
+        return out;
+    }
+
+    function renderArchive() {
+        const done = store.get(DAILY_DONE) || {}, played = store.get(ARCHIVE_DONE) || {};
+        $('archive-list').innerHTML = archiveDates().map((d) => {
+            const s = done[d] || played[d];
+            const label = new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+            return '<li><button type="button" data-date="' + d + '"' + (s ? ' class="got"' : '') + '><span>' + label + '</span><small>' + (s ? '✓ ' + fmt(s) : 'Play') + '</small></button></li>';
+        }).join('');
+    }
+
     function startDaily() {
         const date = today();
         if (!restore(SAVE_DAILY)) newGame(CFG.daily.layout, dailySeed(date), date);
@@ -585,7 +615,28 @@
         setTimeout(render, 170);
 
         if (live().length === 0) win();
-        else save();
+        else { save(); maybeAutoFinish(); }
+    }
+
+    /** When every tile left is free the rest is a formality: clear it for the player. */
+    let autoTimer = null;
+    function maybeAutoFinish() {
+        const tiles = live();
+        if (G.done || autoTimer || tiles.length > 12 || !tiles.every((t) => isFree(t, tiles))) return;
+        // Every face must be pairable among the tiles left.
+        const count = {};
+        for (const t of tiles) count[FACES[t.face].key] = (count[FACES[t.face].key] || 0) + 1;
+        if (Object.values(count).some((n) => n % 2)) return;
+        notice('Every tile is free. Finishing the board for you…');
+        const game = G;
+        const step = () => {
+            autoTimer = null;
+            if (game !== G || G.done) return;
+            if (paused) { autoTimer = setTimeout(step, 450); return; }
+            const pairs = availablePairs(live());
+            if (pairs.length) match(pairs[0][0], pairs[0][1]);
+        };
+        autoTimer = setTimeout(step, 450);
     }
 
     function undo() {
@@ -653,13 +704,17 @@
         const key = bestKey();
         const isBest = !bests[key] || G.score > bests[key].score;
         if (isBest) { bests[key] = { score: G.score, duration }; store.set(BEST, bests); }
-        if (G.daily) {
+        if (isReplay()) {
+            const played = store.get(ARCHIVE_DONE) || {};
+            played[G.daily] = Math.max(played[G.daily] || 0, G.score);
+            store.set(ARCHIVE_DONE, played);
+        } else if (G.daily) {
             const done = store.get(DAILY_DONE) || {};
             done[G.daily] = Math.max(done[G.daily] || 0, G.score);
             store.set(DAILY_DONE, done);
         }
         renderBest();
-        const streak = G.daily ? dailyStreak() : 0;
+        const streak = G.daily && !isReplay() ? dailyStreak() : 0;
         $('win-streak').hidden = streak < 2;
         $('win-streak').textContent = '☀ ' + streak + '-day daily streak — come back tomorrow to keep it going!';
 
@@ -687,7 +742,10 @@
         };
         const status = $('win-save');
         $('win-guest').hidden = !!CFG.user;
-        if (CFG.user) {
+        if (isReplay()) {
+            $('win-guest').hidden = true;
+            status.textContent = 'Archive replays are unranked. Today\'s deal is the one that counts on the leaderboard.';
+        } else if (CFG.user) {
             status.textContent = 'Saving your score…';
             submit(payload).then((res) => { status.textContent = res.message; });
         } else {
@@ -826,7 +884,16 @@
     $('ach-close').addEventListener('click', () => $('ach-dialog').close());
     renderAchievements();
     $('btn-restart').addEventListener('click', () => { closeMenu(); if (confirmAbandon()) newGame(G.layout, G.seed, G.daily); });
-    $('btn-daily').addEventListener('click', () => { closeMenu(); if (!G.daily) { save(); startDaily(); } });
+    $('btn-daily').addEventListener('click', () => { closeMenu(); if (G.daily !== today()) { save(); startDaily(); } });
+    $('btn-archive').addEventListener('click', () => { closeMenu(); renderArchive(); $('archive-dialog').showModal(); });
+    $('archive-close').addEventListener('click', () => $('archive-dialog').close());
+    $('archive-list').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-date]');
+        if (!b || !confirmAbandon()) return;
+        $('archive-dialog').close();
+        save();
+        startArchive(b.dataset.date);
+    });
     $('btn-new').addEventListener('click', () => {
         if (!confirmAbandon()) return;
         if (G.daily) { save(); startNormal(); } else newGame(el.layout.value);
@@ -850,6 +917,11 @@
     optDim.checked = prefs.dim;
     optSound.addEventListener('change', () => { prefs.sound = optSound.checked; store.set(PREFS, prefs); sfx.click(); });
     optDim.addEventListener('change', () => { prefs.dim = optDim.checked; store.set(PREFS, prefs); render(); });
+    const optAssist = $('opt-assist'), optTheme = $('opt-theme');
+    optAssist.checked = prefs.assist;
+    optTheme.value = prefs.theme;
+    optAssist.addEventListener('change', () => { prefs.assist = optAssist.checked; store.set(PREFS, prefs); render(); });
+    optTheme.addEventListener('change', () => { prefs.theme = optTheme.value; store.set(PREFS, prefs); render(); });
     document.addEventListener('click', (e) => { if (el.menu.open && !el.menu.contains(e.target)) closeMenu(); });
 
     document.addEventListener('keydown', (e) => {
@@ -883,7 +955,9 @@
     /* ---------- boot ---------- */
 
     const params = new URLSearchParams(location.search);
-    if (params.has('daily')) startDaily();
+    const dailyParam = params.get('daily');
+    if (dailyParam && archiveDates().includes(dailyParam)) startArchive(dailyParam);
+    else if (params.has('daily')) startDaily();
     else startNormal(CFG.layouts[params.get('layout')] ? params.get('layout') : null);
 
     const pending = store.get(PENDING);

@@ -34,10 +34,19 @@
                 <div class="menu-panel">
                     <button type="button" id="btn-restart">Restart this deal</button>
                     <button type="button" id="btn-daily">Play today's deal</button>
+                    <button type="button" id="btn-archive">Past daily deals</button>
                     <button type="button" id="btn-ach">Achievements</button>
                     <hr>
                     <label class="toggle"><input type="checkbox" id="opt-sound"> Sound effects</label>
                     <label class="toggle"><input type="checkbox" id="opt-dim"> Dim blocked tiles</label>
+                    <label class="toggle"><input type="checkbox" id="opt-assist"> Highlight matching tiles</label>
+                    <label class="toggle toggle-select">Tiles
+                        <select id="opt-theme">
+                            <option value="ivory">Classic ivory</option>
+                            <option value="jade">Jade</option>
+                            <option value="night">Night</option>
+                        </select>
+                    </label>
                 </div>
             </details>
             <button type="button" class="btn btn-gold" id="btn-new">New game</button>
@@ -119,6 +128,13 @@
         <button type="button" class="btn btn-gold" id="help-close">Let's play</button>
         <a class="btn" href="{{ route('how-to-play') }}">Full rules &amp; strategy</a>
     </div>
+</dialog>
+
+<dialog class="modal" id="archive-dialog" aria-labelledby="archive-title">
+    <h2 id="archive-title">Past daily deals</h2>
+    <p class="muted">Missed a day? Replay any of the last 30 deals. Replays don't go on the leaderboard.</p>
+    <ul class="archive-list" id="archive-list"></ul>
+    <div class="modal-actions"><button type="button" class="btn btn-gold" id="archive-close">Close</button></div>
 </dialog>
 
 <dialog class="modal" id="ach-dialog" aria-labelledby="ach-title">

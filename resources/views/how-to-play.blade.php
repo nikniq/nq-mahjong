@@ -55,6 +55,15 @@
 
     <h2>The daily deal</h2>
     <p>Each day (midnight UTC) everyone gets the same Turtle board. Clear it signed in to appear on that day's leaderboard.</p>
+    <p>Missed a day? Open <em>⋯ → Past daily deals</em> to replay any of the last 30 deals, just for fun. Replays aren't ranked.</p>
+
+    <h2>Helpful options</h2>
+    <ul>
+        <li><strong>Highlight matching tiles</strong>: when you pick a tile, its free twins glow.</li>
+        <li><strong>Dim blocked tiles</strong>: tiles you can't take yet are shaded.</li>
+        <li><strong>Tile themes</strong>: Classic ivory, Jade or Night.</li>
+        <li><strong>Auto-finish</strong>: once every tile left is free, the game clears the rest for you.</li>
+    </ul>
 
     <h2>Keyboard shortcuts</h2>
     <table class="table keys">

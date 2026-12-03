@@ -517,3 +517,21 @@ kbd { display: inline-block; min-width: 1.6em; padding: .05rem .4rem; border: 1p
 .tip { transition: opacity .3s; }
 .nav-portal { color: var(--muted) !important; border-left: 1px solid var(--line); padding-left: .9rem !important; }
 @media (max-width: 720px) { .nav-portal { border-left: 0; padding-left: 0 !important; } }
+
+/* ---------- match highlight, themes, archive ---------- */
+.tile.partner { box-shadow: 0 0 0 3px rgba(226,180,84,.85), calc(var(--d) * .5) calc(var(--d) * .5) 0 var(--ivory-edge), var(--d) var(--d) 0 #2f8a5f; }
+.board[data-theme="jade"] .tile { background: linear-gradient(160deg, #f1fbf4 0%, #d9f0e1 55%, #b9dcc6 100%); border-color: #7fae90; }
+.board[data-theme="jade"] .tile:not(.partner) { box-shadow: calc(var(--d) * .5) calc(var(--d) * .5) 0 #8fbfa1, var(--d) var(--d) 0 #1d5a40, calc(var(--d) + 2px) calc(var(--d) + 3px) 5px rgba(0,0,0,.45); }
+.board[data-theme="night"] .tile { background: linear-gradient(160deg, #3a3f4b 0%, #2b2f38 60%, #22252c 100%); border-color: #555c6b; }
+.board[data-theme="night"] .tile:not(.partner) { box-shadow: calc(var(--d) * .5) calc(var(--d) * .5) 0 #1a1c22, var(--d) var(--d) 0 #0b0c10, calc(var(--d) + 2px) calc(var(--d) + 3px) 5px rgba(0,0,0,.6); }
+.board[data-theme="night"] .tile svg { filter: invert(.88) hue-rotate(180deg) saturate(1.4); }
+.board[data-theme] .tile.selected { background: linear-gradient(160deg, #fff3bf, #ffd866); border-color: #b8860b; }
+.board[data-theme="night"] .tile.selected svg { filter: none; }
+.toggle-select { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.toggle-select select { padding: .2rem .4rem; border-radius: 6px; background: rgba(0,0,0,.3); color: var(--text); border: 1px solid var(--line); }
+.archive-list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .4rem; max-height: 55vh; overflow-y: auto; }
+.archive-list button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; padding: .5rem .6rem; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--text); cursor: pointer; font: inherit; }
+.archive-list button:hover { background: rgba(255,255,255,.12); }
+.archive-list button.got { border-color: rgba(226,180,84,.5); }
+.archive-list small { color: var(--muted); }
+.archive-list .got small { color: var(--gold); }
