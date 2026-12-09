@@ -169,5 +169,6 @@
 <script>
     window.NQ = @json($clientConfig);
 </script>
+<script src="{{ asset('js/tiles.js') }}?v={{ filemtime(public_path('js/tiles.js')) }}" defer></script>
 <script src="{{ asset('js/game.js') }}?v={{ filemtime(public_path('js/game.js')) }}" defer></script>
 @endpush

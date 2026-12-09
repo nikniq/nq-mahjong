@@ -14,6 +14,7 @@ Route::get('/', HomeController::class)->name('home');
 Route::view('/play', 'game')->name('game');
 Route::get('/leaderboard', [ScoreController::class, 'leaderboard'])->name('leaderboard');
 Route::view('/how-to-play', 'how-to-play')->name('how-to-play');
+Route::view('/classic', 'classic')->name('classic');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');

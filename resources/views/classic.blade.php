@@ -1,0 +1,91 @@
+@extends('layouts.app')
+
+@section('title', '4-Player Classic Mahjong')
+@section('description', 'Play classic four-player mahjong free in your browser against three computer opponents. Chow, pung, kong and call mahjong, Hong Kong style.')
+@section('body-class', 'page-classic')
+@section('slim-footer', true)
+
+@section('content')
+<main class="mj">
+    <section class="mj-bar">
+        <div class="mj-info"><span id="mj-round">East round</span> · Wall <strong id="mj-wall">0</strong></div>
+        <div class="mj-tools">
+            <label class="select"><span class="sr-only">Game length</span>
+                <select id="mj-rounds">
+                    <option value="1">East round (quick)</option>
+                    <option value="2">East + South (full)</option>
+                </select>
+            </label>
+            <label class="toggle"><input type="checkbox" id="mj-fast"> Fast</label>
+            <button type="button" class="btn" id="mj-suggest" title="Suggest a discard">Hint</button>
+            <button type="button" class="btn btn-icon" id="mj-help-btn" aria-label="How to play" title="How to play">?</button>
+            <button type="button" class="btn btn-gold" id="mj-new">New game</button>
+        </div>
+    </section>
+
+    <section class="mj-table" aria-label="Mahjong table">
+        @foreach ([2 => 'top', 3 => 'left', 1 => 'right'] as $i => $pos)
+            <div class="mj-player mj-{{ $pos }}" id="mj-p{{ $i }}">
+                <div class="mj-name"></div>
+                <div class="mj-hidden"></div>
+                <div class="mj-melds"></div>
+                <div class="mj-call" aria-live="polite"></div>
+            </div>
+        @endforeach
+
+        <div class="mj-center">
+            <div class="mj-pond mj-pond-top" id="mj-pond2"></div>
+            <div class="mj-pond mj-pond-left" id="mj-pond3"></div>
+            <div class="mj-compass"><span id="mj-round-wind">東</span><small>round</small></div>
+            <div class="mj-pond mj-pond-right" id="mj-pond1"></div>
+            <div class="mj-pond mj-pond-bottom" id="mj-pond0"></div>
+        </div>
+
+        <div class="mj-player mj-bottom mj-me" id="mj-p0">
+            <div class="mj-name"></div>
+            <div class="mj-melds"></div>
+            <div class="mj-call" aria-live="polite"></div>
+        </div>
+    </section>
+
+    <section class="mj-dock">
+        <p class="mj-log" id="mj-log" aria-live="polite"></p>
+        <p class="mj-status"><span id="mj-status"></span> <span class="mj-waits" id="mj-waits" hidden></span></p>
+        <div class="mj-actions" id="mj-actions"></div>
+        <div class="mj-hand" id="mj-hand" aria-label="Your hand"></div>
+    </section>
+</main>
+
+<dialog class="modal mj-modal" id="mj-result"><div id="mj-result-body"></div><div class="modal-actions"><button type="button" class="btn btn-gold" id="mj-next">Next hand</button></div></dialog>
+
+<dialog class="modal modal-help mj-modal" id="mj-help" aria-labelledby="mj-help-title">
+    <h2 id="mj-help-title">4-player mahjong</h2>
+    <p class="muted">You against three computer players. Hong Kong-style rules, lightly simplified.</p>
+    <ol class="help-steps">
+        <li><strong>Build a winning hand</strong>Four sets plus a pair (14 tiles). A set is a <b>chow</b> (run of three in one suit, like 4-5-6 Bamboo), a <b>pung</b> (three identical) or a <b>kong</b> (four identical).</li>
+        <li><strong>Draw, then discard</strong>On your turn you draw a tile, then click one in your hand to throw away. Your newest tile sits on the right.</li>
+        <li><strong>Claim discards</strong>Grab another player's discard to finish a pung or kong, or a chow from the player on your left (the one before you). Buttons appear when you can.</li>
+        <li><strong>Call Mahjong!</strong>When a draw or discard completes your hand, hit <b>Mahjong!</b> You need at least 1 faan (point) to win.</li>
+    </ol>
+    <h3>Scoring (faan)</h3>
+    <dl class="breakdown mj-faan">
+        <div><dt>Self-drawn · concealed hand · no flowers · each own flower/season</dt><dd>1 each</dd></div>
+        <div><dt>Dragon pung · seat wind pung · round wind pung · all chows</dt><dd>1 each</dd></div>
+        <div><dt>All pungs · mixed one suit</dt><dd>3</dd></div>
+        <div><dt>Seven pairs</dt><dd>4</dd></div>
+        <div><dt>Small three dragons</dt><dd>5</dd></div>
+        <div><dt>Pure one suit</dt><dd>7</dd></div>
+        <div><dt>Great three dragons</dt><dd>8</dd></div>
+        <div><dt>All honours · thirteen orphans</dt><dd>10 (limit)</dd></div>
+    </dl>
+    <p class="help-tip">💡 Points double with every faan. A discarder pays 4× for your win; a self-drawn win takes 2× from everyone. Stuck? <b>Hint</b> suggests a discard, and you'll see "Ready!" with your waiting tiles once you're one tile away.</p>
+    <div class="modal-actions"><button type="button" class="btn btn-gold" id="mj-help-close">Let's play</button></div>
+</dialog>
+
+<div class="toast" id="mj-toast" role="status" aria-live="polite" hidden></div>
+@endsection
+
+@push('scripts')
+<script src="{{ asset('js/tiles.js') }}?v={{ filemtime(public_path('js/tiles.js')) }}" defer></script>
+<script src="{{ asset('js/classic.js') }}?v={{ filemtime(public_path('js/classic.js')) }}" defer></script>
+@endpush

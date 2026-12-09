@@ -23,6 +23,7 @@ class GameTest extends TestCase
     {
         $this->get('/')->assertOk()->assertSee('Play now')->assertSee('next-deal');
         $this->get('/play')->assertOk()->assertSee('js/game.js')->assertSee('help-dialog');
+        $this->get('/classic')->assertOk()->assertSee('js/classic.js')->assertSee('js/tiles.js');
         $this->get('/how-to-play')->assertOk()->assertSee('Strategy tips')->assertSee('Pyramid');
         $this->get('/leaderboard?layout=daily')->assertOk();
         $this->get('/leaderboard')->assertOk();

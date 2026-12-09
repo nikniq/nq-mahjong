@@ -17,6 +17,7 @@
         $menu = [
             ['Play', route('game'), request()->routeIs('game') && ! request()->has('daily')],
             ['Daily deal', route('game', ['daily' => 1]), request()->routeIs('game') && request()->has('daily')],
+            ['4-Player', route('classic'), request()->routeIs('classic')],
             ['Leaderboard', route('leaderboard'), request()->routeIs('leaderboard')],
             ['How to play', route('how-to-play'), request()->routeIs('how-to-play')],
         ];
@@ -99,6 +100,7 @@
                     <ul>
                         <li><a href="{{ route('game') }}">New game</a></li>
                         <li><a href="{{ route('game', ['daily' => 1]) }}">Daily deal</a></li>
+                        <li><a href="{{ route('classic') }}">4-player classic</a></li>
                         <li><a href="{{ route('leaderboard') }}">Leaderboard</a></li>
                         <li><a href="{{ route('how-to-play') }}">How to play</a></li>
                     </ul>

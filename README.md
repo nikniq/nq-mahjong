@@ -79,3 +79,9 @@ Grant access with `php artisan mahjong:admin you@example.com`, or list emails in
 migrations, backups, maintenance mode, and granting admin (options 60/61).
 `./deploy.sh` runs on the server: pull, composer if the lock changed, migrate, rebuild caches.
 Override the target with `REMOTE=host REMOTE_APP=path ./cx.sh`.
+
+## 4-player classic
+
+`/classic` is four-player Hong Kong-style mahjong against three computer players, entirely in the
+browser (`public_html/js/classic.js`). Tile artwork is shared with solitaire via `public_html/js/tiles.js`.
+Minimum 1 faan to win, limit 10; points double per faan.

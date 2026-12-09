@@ -113,6 +113,17 @@
         </div>
     </section>
 
+    <section class="section">
+        <a class="classic-promo" href="{{ route('classic') }}">
+            <span class="classic-promo-tiles" aria-hidden="true">東 南 西 北</span>
+            <span>
+                <strong>New: 4-player classic mahjong</strong>
+                The real table game, against three computer players. Chow, pung, kong and call <em>Mahjong!</em>
+            </span>
+            <span class="btn btn-gold">Play 4-player &rarr;</span>
+        </a>
+    </section>
+
     <section class="section section-split">
         <div>
             <h2 class="section-title">Turtle champions</h2>
