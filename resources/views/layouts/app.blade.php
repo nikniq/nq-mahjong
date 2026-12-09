@@ -55,6 +55,7 @@
                         </summary>
                         <div class="account-menu">
                             <p class="account-email">{{ auth()->user()->email }}</p>
+                            <a href="{{ route('classic') }}">🪙 {{ number_format(auth()->user()->coins) }} coins</a>
                             <a href="{{ route('leaderboard') }}#mine">My scores</a>
                             @if (auth()->user()->isAdmin())
                                 <a href="{{ route('admin.dashboard') }}">Admin</a>

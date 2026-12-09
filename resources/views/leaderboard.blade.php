@@ -19,7 +19,28 @@
                 {{ $item['name'] }} <small>{{ $item['level'] }}</small>
             </a>
         @endforeach
+        <a href="{{ route('leaderboard', ['layout' => 'coins']) }}" @class(['tab', 'active' => $layout === 'coins'])>
+            🪙 Coins <small>4-player</small>
+        </a>
     </nav>
+
+    @if ($layout === 'coins')
+        <section class="card">
+            @if (count($coinRows))
+                <table class="table">
+                    <thead><tr><th>#</th><th>Player</th><th class="num">Coins</th></tr></thead>
+                    <tbody>
+                        @foreach ($coinRows as $i => $u)
+                            <tr @class(['me' => auth()->id() === $u->id])><td>{{ $i + 1 }}</td><td>{{ $u->name }}</td><td class="num">{{ number_format($u->coins) }}</td></tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @else
+                <p class="empty">Nobody has played for coins yet. <a href="{{ route('classic') }}">Take a seat.</a></p>
+            @endif
+            <p class="muted">Play money from <a href="{{ route('classic') }}">4-player mahjong</a>. Coins are earned at the table and can't be bought or cashed out.</p>
+        </section>
+    @else
 
     @unless ($daily)
         <nav class="tabs tabs-sm" aria-label="Period">
@@ -79,5 +100,6 @@
             @endif
         @endguest
     </section>
+    @endif
 </main>
 @endsection

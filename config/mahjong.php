@@ -24,6 +24,18 @@ return [
         'fortress' => ['name' => 'Fortress', 'level' => 'Expert', 'tiles' => 120],
     ],
 
+    // Play money for the 4-player game: earned only, never sold or cashed out.
+    'coins' => [
+        'start' => 10000,      // new accounts (and the users.coins column default)
+        'daily' => 1000,       // free bonus, once per UTC day
+        'faan_cap' => 6,       // coin payouts stop doubling past this many faan (worst hand: 256 × unit)
+        'tables' => [
+            'bamboo' => ['name' => 'Bamboo table', 'unit' => 10, 'min' => 0],
+            'jade' => ['name' => 'Jade table', 'unit' => 50, 'min' => 10000],
+            'dragon' => ['name' => 'Dragon table', 'unit' => 250, 'min' => 50000],
+        ],
+    ],
+
     // The shared "deal of the day" uses this layout with a date-derived seed.
     'daily_layout' => 'turtle',
 

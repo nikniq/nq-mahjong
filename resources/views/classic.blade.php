@@ -10,6 +10,16 @@
     <section class="mj-bar">
         <div class="mj-info"><span id="mj-round">East round</span> · Wall <strong id="mj-wall">0</strong></div>
         <div class="mj-tools">
+            <span class="mj-wallet" title="Play money: earned, never bought or cashed out">🪙 <strong id="mj-coins">0</strong></span>
+            <button type="button" class="btn btn-gold btn-sm" id="mj-daily" hidden>+{{ number_format(config('mahjong.coins.daily')) }} daily bonus</button>
+            <label class="select"><span class="sr-only">Table</span>
+                <select id="mj-table-select">
+                    <option value="practice">Practice (no coins)</option>
+                    @foreach (config('mahjong.coins.tables') as $key => $t)
+                        <option value="{{ $key }}" @selected($key === 'bamboo')>{{ $t['name'] }} · {{ $t['unit'] }}/pt{{ $t['min'] ? ' · needs '.number_format($t['min']) : '' }}</option>
+                    @endforeach
+                </select>
+            </label>
             <label class="select"><span class="sr-only">Game length</span>
                 <select id="mj-rounds">
                     <option value="1">East round (quick)</option>
@@ -78,6 +88,8 @@
         <div><dt>Great three dragons</dt><dd>8</dd></div>
         <div><dt>All honours · thirteen orphans</dt><dd>10 (limit)</dd></div>
     </dl>
+    <h3>Coins</h3>
+    <p class="muted">Every player starts with {{ number_format(config('mahjong.coins.start')) }} play-money coins, plus a free {{ number_format(config('mahjong.coins.daily')) }} every day. Pick a table: each hand's points are paid in coins at that table's rate. Bigger tables need a bigger balance to sit down. Coins are just for fun: they can't be bought, sold or cashed out.</p>
     <p class="help-tip">💡 Points double with every faan. A discarder pays 4× for your win; a self-drawn win takes 2× from everyone. Stuck? <b>Hint</b> suggests a discard, and you'll see "Ready!" with your waiting tiles once you're one tile away.</p>
     <div class="modal-actions"><button type="button" class="btn btn-gold" id="mj-help-close">Let's play</button></div>
 </dialog>
@@ -86,6 +98,15 @@
 @endsection
 
 @push('scripts')
+@php
+    $classicConfig = [
+        'coins' => \App\Support\Coins::clientConfig(auth()->user()),
+        'urls' => ['hand' => route('coins.hand'), 'daily' => route('coins.daily'), 'register' => route('register')],
+    ];
+@endphp
+<script>
+    window.NQ4 = @json($classicConfig);
+</script>
 <script src="{{ asset('js/tiles.js') }}?v={{ filemtime(public_path('js/tiles.js')) }}" defer></script>
 <script src="{{ asset('js/classic.js') }}?v={{ filemtime(public_path('js/classic.js')) }}" defer></script>
 @endpush

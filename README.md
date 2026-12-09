@@ -85,3 +85,12 @@ Override the target with `REMOTE=host REMOTE_APP=path ./cx.sh`.
 `/classic` is four-player Hong Kong-style mahjong against three computer players, entirely in the
 browser (`public_html/js/classic.js`). Tile artwork is shared with solitaire via `public_html/js/tiles.js`.
 Minimum 1 faan to win, limit 10; points double per faan.
+
+### Play money
+
+The 4-player game is played for coins: play money that is earned only, never sold or cashed out.
+New accounts get 10,000 and there is a free daily bonus. Tables (`config/mahjong.php` → `coins`)
+set the coins per point and the balance needed to sit down. The browser reports each hand's
+outcome (`POST /coins/hand`: role, faan, self-drawn) and the server computes the payout, so a
+client can't name its own amount; every movement is logged in `coin_transactions`.
+Guests play with coins kept in their browser.

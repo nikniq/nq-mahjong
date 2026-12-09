@@ -33,6 +33,8 @@ class AdminController extends Controller
                 'Active (7 days)' => $activePlayers,
                 'Games saved' => Score::count(),
                 'Daily deals' => Score::whereNotNull('daily')->count(),
+                'Coins held' => (int) User::sum('coins'),
+                'Coin hands (7 days)' => \App\Models\CoinTransaction::whereIn('reason', ['win', 'loss'])->where('created_at', '>=', Carbon::now()->subDays(7))->count(),
             ],
             'providers' => [
                 'Google' => User::whereNotNull('google_id')->count(),

@@ -11,7 +11,7 @@
 <section class="card">
     <div class="table-scroll">
     <table class="table">
-        <thead><tr><th>Player</th><th>Sign-in</th><th class="num">Games</th><th class="num">Best</th><th class="num">Joined</th><th></th></tr></thead>
+        <thead><tr><th>Player</th><th>Sign-in</th><th class="num">Games</th><th class="num">Best</th><th class="num">Coins</th><th class="num">Joined</th><th></th></tr></thead>
         <tbody>
             @forelse ($users as $u)
                 <tr>
@@ -19,6 +19,7 @@
                     <td><small>{{ collect(['Google' => $u->google_id, 'nikniq.com' => $u->nikniq_id])->filter()->keys()->join(', ') ?: 'Email' }}</small></td>
                     <td class="num">{{ number_format($u->scores_count) }}</td>
                     <td class="num">{{ $u->scores_max_score ? number_format($u->scores_max_score) : '—' }}</td>
+                    <td class="num">{{ number_format($u->coins) }}</td>
                     <td class="num"><small>{{ $u->created_at->format('Y-m-d') }}</small></td>
                     <td class="num actions">
                         @unless ($u->is(auth()->user()))
@@ -34,7 +35,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="empty">No players found.</td></tr>
+                <tr><td colspan="7" class="empty">No players found.</td></tr>
             @endforelse
         </tbody>
     </table>

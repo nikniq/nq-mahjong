@@ -66,6 +66,15 @@ class ScoreController extends Controller
     {
         $layouts = config('mahjong.layouts');
         $layout = $request->query('layout');
+        if ($layout === 'coins') {
+            // Only players who have actually played for coins, richest first.
+            $coinRows = \App\Models\User::query()
+                ->whereHas('coinTransactions', fn ($q) => $q->where('reason', '!=', 'daily'))
+                ->orderByDesc('coins')->orderBy('id')->limit(25)
+                ->get(['id', 'name', 'coins']);
+
+            return view('leaderboard', ['layouts' => $layouts, 'layout' => 'coins', 'daily' => null, 'rows' => [], 'mine' => collect(), 'week' => false, 'coinRows' => $coinRows]);
+        }
         $daily = null;
         if ($layout === 'daily') {
             $daily = Mahjong::today();

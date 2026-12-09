@@ -629,3 +629,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: .05rem .4rem; border: 1p
 .classic-promo > span:nth-child(2) { flex: 1; }
 .classic-promo-tiles { font-size: 1.6rem; font-weight: 800; color: var(--ivory); letter-spacing: .1em; white-space: nowrap; }
 @media (max-width: 720px) { .classic-promo { flex-direction: column; text-align: center; } }
+.mj-wallet { padding: .3rem .7rem; border-radius: 999px; background: rgba(226,180,84,.14); border: 1px solid rgba(226,180,84,.4); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mj-wallet strong { color: var(--gold); }
+.mj-coin-line { text-align: center; font-size: 1.2rem; font-weight: 700; margin: .6rem 0 .2rem; }
+.mj-coin-line.up { color: #7fd1a8; } .mj-coin-line.down { color: var(--danger); }
+.mj-coin-line small { display: block; font-size: .78rem; font-weight: 400; color: var(--muted); }

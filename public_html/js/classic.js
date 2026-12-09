@@ -184,6 +184,102 @@
 
     const unit = (faan) => 2 ** Math.min(faan, LIMIT);
 
+    /* ---------- play money ---------- */
+
+    const CFG = window.NQ4 || { coins: { start: 10000, daily: 1000, faanCap: 6, tables: {}, user: null }, urls: {} };
+    const COINS = CFG.coins;
+    const fmt = (n) => n.toLocaleString('en-US');
+    const LOCAL_WALLET = 'nq.coins';
+    const wallet = { balance: 0, canClaim: false };
+
+    function loadWallet() {
+        if (COINS.user) { Object.assign(wallet, COINS.user); return; }
+        let w = null;
+        try { w = JSON.parse(localStorage.getItem(LOCAL_WALLET)); } catch (e) { /* private mode */ }
+        w = w || { balance: COINS.start, claimed: '' };
+        wallet.balance = w.balance;
+        wallet.canClaim = w.claimed !== new Date().toISOString().slice(0, 10);
+    }
+
+    function saveLocalWallet(claimedToday) {
+        if (COINS.user) return;
+        try {
+            const old = JSON.parse(localStorage.getItem(LOCAL_WALLET) || '{}');
+            localStorage.setItem(LOCAL_WALLET, JSON.stringify({ balance: wallet.balance, claimed: claimedToday ? new Date().toISOString().slice(0, 10) : (old.claimed || '') }));
+        } catch (e) { /* private mode */ }
+    }
+
+    /** Mirrors App\Support\Coins::amount on the server. */
+    function coinAmount(table, role, faan, self) {
+        const unit = COINS.tables[table] ? COINS.tables[table].unit : 0;
+        const pts = 2 ** Math.max(0, Math.min(faan, COINS.faanCap));
+        return { win: unit * pts * (self ? 6 : 4), discarder: -unit * pts * 4, paid_self_draw: -unit * pts * 2 }[role] || 0;
+    }
+
+    function myRole(r) {
+        if (!r || r.draw) return 'none';
+        if (r.winner === 0) return 'win';
+        if (r.self) return 'paid_self_draw';
+        return r.from === 0 ? 'discarder' : 'none';
+    }
+
+    function post(url, body) {
+        return fetch(url, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+            body: JSON.stringify(body || {}),
+        }).then((res) => res.json().then((data) => ({ ok: res.ok, data })));
+    }
+
+    /** Settle your coins for a finished hand. Returns the change, or null at a practice table. */
+    async function settleCoins(r) {
+        if (!COINS.tables[S.table]) return null;
+        const role = myRole(r), faan = r && r.score ? r.score.faan : 0, self = !!(r && r.self);
+        let amount = coinAmount(S.table, role, faan, self);
+        if (!amount) return 0;
+        if (COINS.user) {
+            try {
+                const res = await post(CFG.urls.hand, { table: S.table, role, faan, self });
+                if (res.ok) { amount = res.data.amount; wallet.balance = res.data.balance; }
+                else toast('Could not save coins: ' + (res.data.message || 'try again'));
+            } catch (e) { toast('Offline: coins not saved.'); }
+        } else {
+            const before = wallet.balance;
+            wallet.balance = Math.max(0, before + amount);
+            amount = wallet.balance - before;
+            saveLocalWallet(false);
+        }
+        renderWallet();
+        return amount;
+    }
+
+    async function claimDaily() {
+        if (!wallet.canClaim) return toast('Daily bonus already claimed. Come back tomorrow!');
+        if (COINS.user) {
+            const res = await post(CFG.urls.daily);
+            wallet.canClaim = false;
+            if (res.ok) { wallet.balance = res.data.balance; toast('+' + fmt(res.data.amount) + ' coins. See you tomorrow!'); }
+            else toast(res.data.message || 'Could not claim the bonus.');
+        } else {
+            wallet.balance += COINS.daily;
+            wallet.canClaim = false;
+            saveLocalWallet(true);
+            toast('+' + fmt(COINS.daily) + ' coins. Sign up to keep them on your account!');
+        }
+        renderWallet();
+    }
+
+    function renderWallet() {
+        $('mj-coins').textContent = fmt(wallet.balance);
+        $('mj-daily').hidden = !wallet.canClaim;
+        const sel = $('mj-table-select');
+        for (const opt of sel.options) {
+            const t = COINS.tables[opt.value];
+            opt.disabled = !!t && wallet.balance < t.min;
+        }
+        if (sel.selectedOptions[0] && sel.selectedOptions[0].disabled) sel.value = 'bamboo';
+    }
+
     /* ---------- game state ---------- */
 
     let S = null;
@@ -193,7 +289,8 @@
     function newGame(rounds) {
         const old = S;
         S = {
-            rounds,                    // 1 = East round only, 2 = East + South
+            rounds,
+            table: $('mj-table-select').value,                    // 1 = East round only, 2 = East + South
             fast: old ? old.fast : false,
             prevWind: 0,
             dealer: 0,
@@ -329,6 +426,8 @@
             const result = await playHand(token);
             if (S.token !== token) return;
             const over = settle(result);
+            if (result) result.coins = await settleCoins(result);
+            if (S.token !== token) return;
             await showHandResult(result, over);
             if (S.token !== token) return;
             if (over) { showGameOver(); return; }
@@ -634,6 +733,14 @@
                 + '<dl class="breakdown">' + r.score.items.map(([k, f]) => '<div><dt>' + k + '</dt><dd>' + f + '</dd></div>').join('')
                 + '<div><dt><strong>Total</strong> (max ' + LIMIT + ')</dt><dd><strong>' + r.score.faan + '</strong></dd></div></dl>';
         }
+        if (r && r.coins !== null && r.coins !== undefined) {
+            const t = COINS.tables[S.table];
+            html += '<p class="mj-coin-line ' + (r.coins > 0 ? 'up' : r.coins < 0 ? 'down' : '') + '">🪙 '
+                + (r.coins > 0 ? '+' + fmt(r.coins) + ' coins' : r.coins < 0 ? '−' + fmt(-r.coins) + ' coins' : 'No change')
+                + ' <small>' + t.name + ' · ' + fmt(t.unit) + ' per point · balance ' + fmt(wallet.balance) + '</small></p>';
+            if (!COINS.user && r.coins > 0) html += '<p class="muted center"><a href="' + CFG.urls.register + '">Sign up</a> to bank your coins and join the coin leaderboard.</p>';
+            if (wallet.balance === 0) html += '<p class="muted center">Out of coins! ' + (wallet.canClaim ? 'Grab your daily bonus.' : 'Your daily bonus is back tomorrow, or switch to the Practice table.') + '</p>';
+        }
         html += '<table class="table mj-scores"><tbody>' + S.players.map((P, i) => '<tr><td>' + P.name + '</td><td class="num">'
             + (r && r.deltas && r.deltas[i] ? (r.deltas[i] > 0 ? '+' : '') + r.deltas[i] : '') + '</td><td class="num"><strong>' + P.points + '</strong></td></tr>').join('') + '</tbody></table>';
         $('mj-result-body').innerHTML = html;
@@ -655,6 +762,12 @@
     /* ---------- wiring ---------- */
 
     $('mj-hand').addEventListener('click', onHandClick);
+    $('mj-daily').addEventListener('click', claimDaily);
+    $('mj-table-select').addEventListener('change', () => {
+        if (S && S.handNo && !window.confirm('Switch tables? This game ends and a new one starts.')) { $('mj-table-select').value = S.table; return; }
+        finish();
+        newGame(+$('mj-rounds').value || 1);
+    });
     $('mj-suggest').addEventListener('click', suggest);
     $('mj-new').addEventListener('click', () => {
         if (S && S.handNo && !window.confirm('Abandon this game and start a new one?')) return;
@@ -669,9 +782,13 @@
 
     let seen = false;
     try { seen = !!localStorage.getItem('nq.classic.help'); localStorage.setItem('nq.classic.help', '1'); } catch (e) { /* ignore */ }
+    loadWallet();
+    try { const t = localStorage.getItem('nq.classic.table'); if (t) $('mj-table-select').value = t; } catch (e) { /* ignore */ }
+    $('mj-table-select').addEventListener('change', () => { try { localStorage.setItem('nq.classic.table', $('mj-table-select').value); } catch (e) { /* ignore */ } });
+    renderWallet();
     newGame(1);
     if (!seen) $('mj-help').showModal();
 
     // Exposed for tests in the browser console.
-    window.NQClassic = { shanten, counts, scoreHand, decompositions, state: () => S };
+    window.NQClassic = { shanten, counts, scoreHand, decompositions, coinAmount, wallet, state: () => S };
 })();

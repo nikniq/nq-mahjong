@@ -17,11 +17,19 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    /** New players start with this many play-money coins (matches the column default). */
+    protected $attributes = ['coins' => 10000];
+
     /** Admins are flagged in the database, or listed in ADMIN_EMAILS for bootstrapping. */
     public function isAdmin(): bool
     {
         return (bool) $this->is_admin
             || in_array(strtolower($this->email), config('mahjong.admin_emails'), true);
+    }
+
+    public function coinTransactions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(CoinTransaction::class);
     }
 
     public function scores(): \Illuminate\Database\Eloquent\Relations\HasMany
@@ -42,6 +50,8 @@ class User extends Authenticatable
             'nikniq_token' => 'encrypted',
             'nikniq_token_expires_at' => 'datetime',
             'is_admin' => 'boolean',
+            'coins' => 'integer',
+            'coins_claimed_on' => 'date',
         ];
     }
 }
