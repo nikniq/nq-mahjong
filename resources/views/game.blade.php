@@ -35,6 +35,7 @@
                     <button type="button" id="btn-restart">Restart this deal</button>
                     <button type="button" id="btn-daily">Play today's deal</button>
                     <button type="button" id="btn-archive">Past daily deals</button>
+                    <button type="button" id="btn-stats">My stats</button>
                     <button type="button" id="btn-ach">Achievements</button>
                     <hr>
                     <label class="toggle"><input type="checkbox" id="opt-sound"> Sound effects</label>
@@ -135,6 +136,14 @@
     <p class="muted">Missed a day? Replay any of the last 30 deals. Replays don't go on the leaderboard.</p>
     <ul class="archive-list" id="archive-list"></ul>
     <div class="modal-actions"><button type="button" class="btn btn-gold" id="archive-close">Close</button></div>
+</dialog>
+
+<dialog class="modal modal-stats" id="stats-dialog" aria-labelledby="stats-title">
+    <h2 id="stats-title">My stats</h2>
+    <div class="kpis" id="stats-summary"></div>
+    <div class="table-scroll"><table class="table" id="stats-table"></table></div>
+    <p class="muted">Kept in this browser. @guest<a href="{{ route('register') }}">Sign up</a> to put your best scores on the leaderboard.@endguest</p>
+    <div class="modal-actions"><button type="button" class="btn btn-gold" id="stats-close">Close</button></div>
 </dialog>
 
 <dialog class="modal" id="ach-dialog" aria-labelledby="ach-title">

@@ -105,6 +105,7 @@ class AdminController extends Controller
         Cache::forget('home:stats');
         foreach (array_keys(config('mahjong.layouts')) as $layout) {
             Cache::forget(ScoreController::cacheKey($layout, null));
+            Cache::forget(ScoreController::cacheKey($layout, null, true));
         }
         foreach (\App\Support\Mahjong::acceptedDailyDates() as $d) {
             Cache::forget(ScoreController::cacheKey(\App\Support\Mahjong::dailyLayout($d), $d));

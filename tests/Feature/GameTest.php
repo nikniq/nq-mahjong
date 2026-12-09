@@ -111,4 +111,16 @@ class GameTest extends TestCase
         $this->actingAs($user)->postJson('/scores', $this->payload(['daily' => '2020-01-01']))->assertUnprocessable();
         $this->actingAs($user)->postJson('/scores', $this->payload(['daily' => $today, 'layout' => 'garden']))->assertUnprocessable();
     }
+
+    public function test_weekly_leaderboard_only_counts_this_week(): void
+    {
+        $user = User::factory()->create(['name' => 'Old Timer']);
+        $old = $user->scores()->create(['layout' => 'fortress', 'score' => 4321, 'duration' => 900, 'hints' => 0, 'shuffles' => 0, 'undos' => 0]);
+        $old->forceFill(['created_at' => now()->subWeeks(2)])->save();
+        $fresh = User::factory()->create(['name' => 'New Kid']);
+        $fresh->scores()->create(['layout' => 'fortress', 'score' => 1234, 'duration' => 900, 'hints' => 0, 'shuffles' => 0, 'undos' => 0]);
+
+        $this->get('/leaderboard?layout=fortress')->assertOk()->assertSee('Old Timer')->assertSee('New Kid');
+        $this->get('/leaderboard?layout=fortress&period=week')->assertOk()->assertDontSee('Old Timer')->assertSee('New Kid');
+    }
 }

@@ -21,6 +21,13 @@
         @endforeach
     </nav>
 
+    @unless ($daily)
+        <nav class="tabs tabs-sm" aria-label="Period">
+            <a href="{{ route('leaderboard', ['layout' => $layout]) }}" @class(['tab', 'active' => ! $week])>All time</a>
+            <a href="{{ route('leaderboard', ['layout' => $layout, 'period' => 'week']) }}" @class(['tab', 'active' => $week])>This week <small>resets Monday</small></a>
+        </nav>
+    @endunless
+
     <section class="card">
         @if (count($rows))
             <table class="table">
@@ -40,7 +47,7 @@
                 </tbody>
             </table>
         @else
-            <p class="empty">No scores here yet. <a href="{{ $daily ? route('game', ['daily' => 1]) : route('game', ['layout' => $layout]) }}">Be the first.</a></p>
+            <p class="empty">{{ $week ? 'Nobody has a score this week yet. The top spot is yours for the taking.' : 'No scores here yet.' }} <a href="{{ $daily ? route('game', ['daily' => 1]) : route('game', ['layout' => $layout]) }}">Be the first.</a></p>
         @endif
     </section>
 

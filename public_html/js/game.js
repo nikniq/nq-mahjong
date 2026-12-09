@@ -66,6 +66,17 @@
             rect(t, 6, 5, 2, 1, 3);
             return t;
         },
+        // 120 tiles: a walled courtyard with corner towers and a central keep.
+        fortress() {
+            const t = [];
+            rect(t, 0, 0, 10, 7, 0);
+            for (let c = 0; c < 10; c++) t.push({ x: c * 2, y: 0, z: 1 }, { x: c * 2, y: 12, z: 1 });
+            for (let r = 1; r < 6; r++) t.push({ x: 0, y: r * 2, z: 1 }, { x: 18, y: r * 2, z: 1 });
+            rect(t, 6, 4, 4, 3, 1);
+            for (const [x, y] of [[0, 0], [18, 0], [0, 12], [18, 12]]) t.push({ x, y, z: 2 });
+            rect(t, 7, 5, 2, 2, 2);
+            return t;
+        },
         // 144 tiles: the traditional turtle.
         turtle() {
             const t = [];
@@ -206,7 +217,7 @@
     // Normal games and the daily deal are saved in separate slots, so starting
     // one never throws away the other.
     const SAVE = 'nq.save', SAVE_DAILY = 'nq.save.daily', SAVE_ARCHIVE = 'nq.save.archive', BEST = 'nq.best', PENDING = 'nq.pending',
-        LAYOUT = 'nq.layout', PREFS = 'nq.prefs', DAILY_DONE = 'nq.daily.done', ARCHIVE_DONE = 'nq.archive.done', ACH = 'nq.achievements';
+        LAYOUT = 'nq.layout', PREFS = 'nq.prefs', DAILY_DONE = 'nq.daily.done', ARCHIVE_DONE = 'nq.archive.done', STATS = 'nq.stats', ACH = 'nq.achievements';
 
     const el = {
         board: $('board'), wrap: $('board-wrap'), notice: $('notice'), toast: $('toast'),
@@ -477,7 +488,7 @@
             faces: G.tiles.map((t) => t.face),
             removed: G.tiles.filter((t) => t.removed).map((t) => t.id),
             score: G.score, elapsed: elapsedMs(), moves: G.moves,
-            hints: G.hints, shuffles: G.shuffles, undos: G.undos,
+            hints: G.hints, shuffles: G.shuffles, undos: G.undos, counted: !!G.counted,
         });
     }
 
@@ -492,7 +503,7 @@
         G = {
             layout: s.layout, seed: s.seed, daily: s.daily || null, tiles, score: s.score | 0, elapsed: +s.elapsed || 0,
             runningSince: 0, streak: 0, lastMatchAt: 0, moves: Array.isArray(s.moves) ? s.moves : [],
-            hints: s.hints | 0, shuffles: s.shuffles | 0, undos: s.undos | 0, done: false,
+            hints: s.hints | 0, shuffles: s.shuffles | 0, undos: s.undos | 0, done: false, counted: !!s.counted,
         };
         selected = null;
         hinted = [];
@@ -598,6 +609,7 @@
         G.streak = G.lastMatchAt && now - G.lastMatchAt <= RULES.combo_window * 1000 ? G.streak + 1 : 0;
         G.lastMatchAt = now;
         G.maxStreak = Math.max(G.maxStreak || 0, G.streak);
+        if (!G.counted) { G.counted = true; bumpStats((r) => { r.played++; }); }
         G.moves.push([a.id, b.id, G.score]);
         G.score += Math.round(RULES.pair * multiplier(G.streak));
         a.removed = b.removed = true;
@@ -718,6 +730,13 @@
         $('win-streak').hidden = streak < 2;
         $('win-streak').textContent = '☀ ' + streak + '-day daily streak — come back tomorrow to keep it going!';
 
+        bumpStats((r) => {
+            r.won++;
+            r.time += duration;
+            r.best = Math.max(r.best, G.score);
+            r.fastest = r.fastest ? Math.min(r.fastest, duration) : duration;
+            if (G.hints + G.shuffles + G.undos === 0) r.clean++;
+        });
         const unlocked = unlockAchievements({ duration, par, streak, isBest });
         $('win-ach').hidden = !unlocked.length;
         $('win-ach').innerHTML = unlocked.map((a) => '<li>🏅 <strong>' + a.name + '</strong> — ' + a.desc + '</li>').join('');
@@ -760,6 +779,32 @@
     }
 
     /* ---------- server ---------- */
+
+    /* ---------- personal stats (kept on this device) ---------- */
+
+    const statsKey = () => (G.daily ? 'daily' : G.layout);
+    function bumpStats(fn) {
+        const all = store.get(STATS) || {};
+        const r = Object.assign({ played: 0, won: 0, time: 0, best: 0, fastest: 0, clean: 0 }, all[statsKey()]);
+        fn(r);
+        all[statsKey()] = r;
+        store.set(STATS, all);
+    }
+
+    function renderStats() {
+        const all = store.get(STATS) || {};
+        const rows = Object.keys(CFG.layouts).map((k) => [CFG.layouts[k].name, all[k]]).concat([['Daily deal', all.daily]]);
+        const tot = rows.reduce((a, [, r]) => { if (r) { a.played += r.played; a.won += r.won; a.time += r.time; } return a; }, { played: 0, won: 0, time: 0 });
+        const pct = (r) => (r && r.played ? Math.round(100 * r.won / r.played) + '%' : '—');
+        $('stats-summary').innerHTML = [
+            ['Games', fmt(tot.played)], ['Wins', fmt(tot.won)], ['Win rate', pct(tot)],
+            ['Time played', tot.time >= 3600 ? (tot.time / 3600).toFixed(1) + ' h' : Math.round(tot.time / 60) + ' min'],
+        ].map(([k, v]) => '<div class="kpi"><span class="kpi-label">' + k + '</span><span class="kpi-value">' + v + '</span></div>').join('');
+        $('stats-table').innerHTML = '<thead><tr><th>Board</th><th class="num">Played</th><th class="num">Won</th><th class="num">Best</th><th class="num">Fastest</th><th class="num">Avg</th></tr></thead><tbody>'
+            + rows.map(([name, r]) => '<tr><td>' + name + '</td><td class="num">' + (r ? r.played : 0) + '</td><td class="num">' + (r ? r.won + ' <small>' + pct(r) + '</small>' : 0)
+                + '</td><td class="num">' + (r && r.best ? fmt(r.best) : '—') + '</td><td class="num">' + (r && r.fastest ? clock(r.fastest) : '—')
+                + '</td><td class="num">' + (r && r.won ? clock(Math.round(r.time / r.won)) : '—') + '</td></tr>').join('') + '</tbody>';
+    }
 
     /* ---------- achievements (kept on this device) ---------- */
 
@@ -880,6 +925,8 @@
         $('tip').textContent = '💡 ' + TIPS[tipIndex];
     }, 15000);
 
+    $('btn-stats').addEventListener('click', () => { closeMenu(); renderStats(); $('stats-dialog').showModal(); });
+    $('stats-close').addEventListener('click', () => $('stats-dialog').close());
     $('btn-ach').addEventListener('click', () => { closeMenu(); renderAchievements(); $('ach-dialog').showModal(); });
     $('ach-close').addEventListener('click', () => $('ach-dialog').close());
     renderAchievements();

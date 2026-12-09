@@ -44,6 +44,7 @@ class ScoreController extends Controller
 
         $score = $user->scores()->create($data + ['layout' => $layout, 'daily' => $daily]);
         Cache::forget(self::cacheKey($layout, $daily));
+        Cache::forget(self::cacheKey($layout, $daily, true));
         Cache::forget('home:stats');
         Nikniq::reportWin($score);
 
@@ -72,13 +73,15 @@ class ScoreController extends Controller
             $layout = 'turtle';
         }
 
-        $rows = self::top($daily ? Mahjong::dailyLayout($daily) : $layout, $daily, 25);
+        // The daily board is already a one-day contest; weekly only applies to layouts.
+        $week = ! $daily && $request->query('period') === 'week';
+        $rows = self::top($daily ? Mahjong::dailyLayout($daily) : $layout, $daily, 25, $week);
 
         $mine = $request->user()?->scores()
             ->when($daily, fn ($q) => $q->whereDate('daily', $daily), fn ($q) => $q->where('layout', $layout)->whereNull('daily'))
             ->latest()->limit(10)->get() ?? collect();
 
-        return view('leaderboard', compact('layouts', 'layout', 'daily', 'rows', 'mine'));
+        return view('leaderboard', compact('layouts', 'layout', 'daily', 'rows', 'mine', 'week'));
     }
 
     /**
@@ -86,13 +89,14 @@ class ScoreController extends Controller
      *
      * @return array<int, array{id:int,name:string,best:int,fastest:int,wins:int}>
      */
-    public static function top(string $layout, ?string $daily, int $limit): array
+    public static function top(string $layout, ?string $daily, int $limit, bool $week = false): array
     {
-        $rows = Cache::remember(self::cacheKey($layout, $daily), 300, fn () => DB::table('scores')
+        $rows = Cache::remember(self::cacheKey($layout, $daily, $week), 300, fn () => DB::table('scores')
             ->join('users', 'users.id', '=', 'scores.user_id')
             ->when($daily,
                 fn ($q) => $q->whereDate('scores.daily', $daily),
                 fn ($q) => $q->where('scores.layout', $layout)->whereNull('scores.daily'))
+            ->when($week, fn ($q) => $q->where('scores.created_at', '>=', now('UTC')->startOfWeek()))
             ->groupBy('users.id', 'users.name')
             ->selectRaw('users.id as id, users.name as name, MAX(scores.score) as best, MIN(scores.duration) as fastest, COUNT(*) as wins')
             ->orderByDesc('best')
@@ -105,8 +109,9 @@ class ScoreController extends Controller
         return array_slice($rows, 0, $limit);
     }
 
-    public static function cacheKey(string $layout, ?string $daily): string
+    public static function cacheKey(string $layout, ?string $daily, bool $week = false): string
     {
-        return $daily ? "leaderboard:daily:$daily" : "leaderboard:$layout";
+        // Weekly boards roll over on Monday (UTC); the week number keeps old caches from lingering.
+        return $daily ? "leaderboard:daily:$daily" : "leaderboard:$layout".($week ? ':week:'.now('UTC')->format('oW') : '');
     }
 }

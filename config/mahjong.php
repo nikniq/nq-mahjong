@@ -21,6 +21,7 @@ return [
         'bridge' => ['name' => 'Twin Towers', 'level' => 'Medium', 'tiles' => 88],
         'pyramid' => ['name' => 'Pyramid', 'level' => 'Hard', 'tiles' => 82],
         'turtle' => ['name' => 'Turtle', 'level' => 'Classic', 'tiles' => 144],
+        'fortress' => ['name' => 'Fortress', 'level' => 'Expert', 'tiles' => 120],
     ],
 
     // The shared "deal of the day" uses this layout with a date-derived seed.
