@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  */
 class Coins
 {
-    /** Your coin change for one hand. $role: win | discarder | paid_self_draw | none. */
+    /** Your coin change for one hand. $role: win | discarder | paid_self_draw | forfeit | none. */
     public static function amount(string $table, string $role, int $faan, bool $self): int
     {
         $unit = (int) config("mahjong.coins.tables.$table.unit");
@@ -23,6 +23,8 @@ class Coins
             'win' => $unit * $points * ($self ? 6 : 4),
             'discarder' => -$unit * $points * 4,
             'paid_self_draw' => -$unit * $points * 2,
+            // Walking out of a coin-table hand mid-way: a flat 3-faan self-draw's worth, whatever the hand.
+            'forfeit' => -$unit * 8 * 2,
             default => 0,
         };
     }

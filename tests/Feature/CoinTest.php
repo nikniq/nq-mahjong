@@ -36,8 +36,12 @@ class CoinTest extends TestCase
         $this->assertSame(Coins::amount('bamboo', 'win', 8, false), Coins::amount('bamboo', 'win', 13, false));
 
         $this->assertSame(3, $user->coinTransactions()->count());
+        // Abandoning a hand costs a flat 160 at the 10/pt table, whatever faan is claimed.
+        $this->postJson('/coins/hand', ['table' => 'bamboo', 'role' => 'forfeit', 'faan' => 0, 'self' => false])
+            ->assertJson(['amount' => -160, 'balance' => 9480]);
+        $this->assertSame('forfeit', $user->coinTransactions()->latest('id')->first()->reason);
         $this->postJson('/coins/hand', ['table' => 'bamboo', 'role' => 'win', 'faan' => 1, 'self' => false, 'amount' => 999999])
-            ->assertJson(['amount' => 80]);
+            ->assertJson(['amount' => 80, 'balance' => 9560]);
         $this->postJson('/coins/hand', ['table' => 'casino', 'role' => 'win', 'faan' => 1, 'self' => false])->assertUnprocessable();
     }
 

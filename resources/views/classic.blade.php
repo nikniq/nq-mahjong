@@ -11,23 +11,33 @@
         <div class="mj-info"><span id="mj-round">East round</span> · Wall <strong id="mj-wall">0</strong></div>
         <div class="mj-tools">
             <span class="mj-wallet" title="Play money: earned, never bought or cashed out">🪙 <strong id="mj-coins">0</strong></span>
-            <button type="button" class="btn btn-gold btn-sm" id="mj-daily" hidden>+{{ number_format(config('mahjong.coins.daily')) }} daily bonus</button>
+            <button type="button" class="btn btn-gold btn-sm" id="mj-daily" hidden>+{{ number_format(config('mahjong.coins.daily')) }} daily</button>
             <label class="select"><span class="sr-only">Table</span>
                 <select id="mj-table-select">
-                    <option value="practice">Practice (no coins)</option>
+                    <option value="practice">Practice · free</option>
                     @foreach (config('mahjong.coins.tables') as $key => $t)
-                        <option value="{{ $key }}" @selected($key === 'bamboo')>{{ $t['name'] }} · {{ $t['unit'] }}/pt{{ $t['min'] ? ' · needs '.number_format($t['min']) : '' }}</option>
+                        <option value="{{ $key }}" @selected($key === 'bamboo') title="{{ $t['name'] }}: {{ $t['unit'] }} coins per point{{ $t['min'] ? ', needs '.number_format($t['min']).' to sit down' : '' }}">{{ \Illuminate\Support\Str::before($t['name'], ' ') }} · {{ $t['unit'] }}/pt{{ $t['min'] ? ' ('.($t['min'] / 1000).'k+)' : '' }}</option>
                     @endforeach
                 </select>
             </label>
             <label class="select"><span class="sr-only">Game length</span>
                 <select id="mj-rounds">
-                    <option value="1">East round (quick)</option>
-                    <option value="2">East + South (full)</option>
+                    <option value="1">Quick game</option>
+                    <option value="2">Full game</option>
                 </select>
             </label>
-            <label class="toggle"><input type="checkbox" id="mj-fast"> Fast</label>
-            <button type="button" class="btn" id="mj-suggest" title="Suggest a discard">Hint</button>
+            <button type="button" class="btn" id="mj-suggest" title="Suggest a discard (H)">Hint</button>
+            <details class="menu" id="mj-menu">
+                <summary class="btn btn-icon" title="Settings" aria-label="Settings">⚙</summary>
+                <div class="menu-panel">
+                    <label class="toggle"><input type="checkbox" id="mj-sound"> Sound effects</label>
+                    <label class="toggle"><input type="checkbox" id="mj-fast"> Fast opponents</label>
+                    <label class="toggle"><input type="checkbox" id="mj-confirm"> Tap twice to discard</label>
+                    <label class="toggle"><input type="checkbox" id="mj-chows"> Ask me about chows</label>
+                    <hr>
+                    <p class="menu-note">Keys: ← → pick a tile · Enter discard · H hint · W mahjong · P pung · K kong · C chow · Space pass</p>
+                </div>
+            </details>
             <button type="button" class="btn btn-icon" id="mj-help-btn" aria-label="How to play" title="How to play">?</button>
             <button type="button" class="btn btn-gold" id="mj-new">New game</button>
         </div>
@@ -90,6 +100,7 @@
     </dl>
     <h3>Coins</h3>
     <p class="muted">Every player starts with {{ number_format(config('mahjong.coins.start')) }} play-money coins, plus a free {{ number_format(config('mahjong.coins.daily')) }} every day. Pick a table: each hand's points are paid in coins at that table's rate. Bigger tables need a bigger balance to sit down. Coins are just for fun: they can't be bought, sold or cashed out.</p>
+    <p class="muted">Your game is saved as you play, so you can close the tab and come back. Leaving a coin-table hand part-way (new game or switching tables) costs a small forfeit.</p>
     <p class="help-tip">💡 Points double with every faan. A discarder pays 4× for your win; a self-drawn win takes 2× from everyone. Stuck? <b>Hint</b> suggests a discard, and you'll see "Ready!" with your waiting tiles once you're one tile away.</p>
     <div class="modal-actions"><button type="button" class="btn btn-gold" id="mj-help-close">Let's play</button></div>
 </dialog>

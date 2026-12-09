@@ -14,14 +14,14 @@ class CoinController extends Controller
     {
         $data = $request->validate([
             'table' => ['required', 'string', Rule::in(array_keys(config('mahjong.coins.tables')))],
-            'role' => ['required', Rule::in(['win', 'discarder', 'paid_self_draw', 'none'])],
+            'role' => ['required', Rule::in(['win', 'discarder', 'paid_self_draw', 'forfeit', 'none'])],
             'faan' => ['required', 'integer', 'min:0', 'max:13'],
             'self' => ['required', 'boolean'],
         ]);
         $user = $request->user();
         $amount = Coins::amount($data['table'], $data['role'], $data['faan'], $data['self']);
         $balance = $amount === 0 ? (int) $user->coins
-            : Coins::apply($user, $amount, $amount > 0 ? 'win' : 'loss', $data['table'], $data['faan']);
+            : Coins::apply($user, $amount, $amount > 0 ? 'win' : ($data['role'] === 'forfeit' ? 'forfeit' : 'loss'), $data['table'], $data['faan']);
 
         return response()->json(['amount' => $amount, 'balance' => $balance]);
     }

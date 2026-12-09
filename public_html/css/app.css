@@ -622,7 +622,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: .05rem .4rem; border: 1p
     .mj-compass { width: 44px; height: 44px; font-size: 1.2rem; }
     .mj-center { min-height: 160px; padding: .35rem; }
 }
-.page-classic .toast { top: 120px; bottom: auto; }
+.page-classic .toast { top: 42%; bottom: auto; }
 .classic-promo { display: flex; align-items: center; gap: 1.2rem; padding: 1.2rem 1.4rem; border-radius: 16px; text-decoration: none; color: var(--muted);
     border: 1px solid rgba(226,180,84,.5); background: linear-gradient(135deg, rgba(226,180,84,.16), rgba(0,0,0,.15)); }
 .classic-promo strong { display: block; color: var(--text); font-size: 1.15rem; margin-bottom: .2rem; }
@@ -634,3 +634,26 @@ kbd { display: inline-block; min-width: 1.6em; padding: .05rem .4rem; border: 1p
 .mj-coin-line { text-align: center; font-size: 1.2rem; font-weight: 700; margin: .6rem 0 .2rem; }
 .mj-coin-line.up { color: #7fd1a8; } .mj-coin-line.down { color: var(--danger); }
 .mj-coin-line small { display: block; font-size: .78rem; font-weight: 400; color: var(--muted); }
+
+/* ---------- 4-player UX ---------- */
+.mj-hand .armed { transform: translateY(-14px) !important; box-shadow: 0 0 0 3px var(--gold), 0 3px 0 var(--ivory-edge), 0 8px 14px rgba(0,0,0,.45); }
+.mj-hand .use { box-shadow: 0 0 0 3px #7fd1a8, 0 3px 0 var(--ivory-edge), 0 4px 0 #2f8a5f; transform: translateY(-6px); }
+.mj-hand.active { filter: drop-shadow(0 0 10px rgba(226,180,84,.25)); }
+.mj-actions kbd { margin-left: .35rem; padding: 0 .3rem; border-radius: 4px; font-size: .7rem; background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.2); font-family: inherit; }
+.mj-actions .btn-gold kbd { background: rgba(0,0,0,.12); border-color: rgba(0,0,0,.2); }
+.mj-status .mj-tile.mini { vertical-align: middle; }
+.mj .menu-panel { right: 0; left: auto; min-width: 240px; }
+.menu-note { margin: .2rem 0 0; font-size: .75rem; color: var(--muted); line-height: 1.5; }
+@media (hover: none) { .mj-actions kbd { display: none; } }
+@media (max-width: 720px) {
+    .mj { padding: .35rem .5rem 0; }
+    .mj-bar { gap: .35rem; }
+    .mj-info { font-size: .8rem; width: 100%; }
+    .mj-tools { gap: .3rem; }
+    .mj-tools .btn, .mj-tools .select select { padding: .3rem .5rem; font-size: .82rem; }
+    .mj-wallet { padding: .2rem .55rem; font-size: .85rem; }
+    /* Two rows of comfortably tappable tiles instead of one row of tiny ones. */
+    .mj-hand { flex-wrap: wrap; --mt: min(46px, calc((100vw - 50px) / 7.4)); row-gap: 8px; max-width: 100%; }
+    .mj-hand .mj-gap { width: 6px; }
+    .mj-hand.active .mj-tile:hover { transform: none; }
+}

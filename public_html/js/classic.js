@@ -213,7 +213,7 @@
     function coinAmount(table, role, faan, self) {
         const unit = COINS.tables[table] ? COINS.tables[table].unit : 0;
         const pts = 2 ** Math.max(0, Math.min(faan, COINS.faanCap));
-        return { win: unit * pts * (self ? 6 : 4), discarder: -unit * pts * 4, paid_self_draw: -unit * pts * 2 }[role] || 0;
+        return { win: unit * pts * (self ? 6 : 4), discarder: -unit * pts * 4, paid_self_draw: -unit * pts * 2, forfeit: -unit * 16 }[role] || 0;
     }
 
     function myRole(r) {
@@ -231,15 +231,19 @@
         }).then((res) => res.json().then((data) => ({ ok: res.ok, data })));
     }
 
-    /** Settle your coins for a finished hand. Returns the change, or null at a practice table. */
-    async function settleCoins(r) {
+    /** What to report for a finished hand at a coin table (null at the practice table). */
+    function coinClaim(r) {
         if (!COINS.tables[S.table]) return null;
-        const role = myRole(r), faan = r && r.score ? r.score.faan : 0, self = !!(r && r.self);
-        let amount = coinAmount(S.table, role, faan, self);
+        return { table: S.table, role: myRole(r), faan: r && r.score ? r.score.faan : 0, self: !!(r && r.self) };
+    }
+
+    /** Settle coins for one reported hand. Returns your change. */
+    async function payCoins(c) {
+        let amount = coinAmount(c.table, c.role, c.faan, c.self);
         if (!amount) return 0;
         if (COINS.user) {
             try {
-                const res = await post(CFG.urls.hand, { table: S.table, role, faan, self });
+                const res = await post(CFG.urls.hand, c);
                 if (res.ok) { amount = res.data.amount; wallet.balance = res.data.balance; }
                 else toast('Could not save coins: ' + (res.data.message || 'try again'));
             } catch (e) { toast('Offline: coins not saved.'); }
@@ -251,6 +255,20 @@
         }
         renderWallet();
         return amount;
+    }
+
+    /** Leaving a coin-table hand part-way costs a flat forfeit, so quitting never beats losing. */
+    function forfeitCost() {
+        return midHand() && COINS.tables[S.table] ? -coinAmount(S.table, 'forfeit', 0, false) : 0;
+    }
+
+    async function confirmLeave(what) {
+        const cost = forfeitCost();
+        if (!S || !S.handNo) return true;
+        if (!window.confirm(cost ? what + ' You\'ll forfeit ' + fmt(cost) + ' coins for leaving this hand.' : what)) return false;
+        if (cost) await payCoins({ table: S.table, role: 'forfeit', faan: 0, self: false });
+        clearSave();
+        return true;
     }
 
     async function claimDaily() {
@@ -283,7 +301,7 @@
     /* ---------- game state ---------- */
 
     let S = null;
-    const speed = () => (S && S.fast ? 220 : 650);
+    const speed = () => (prefs.fast ? 220 : 650);
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     function newGame(rounds) {
@@ -291,7 +309,6 @@
         S = {
             rounds,
             table: $('mj-table-select').value,                    // 1 = East round only, 2 = East + South
-            fast: old ? old.fast : false,
             prevWind: 0,
             dealer: 0,
             dealerMoves: 0,            // times the deal has passed on; every 4 the round wind advances
@@ -420,105 +437,162 @@
 
     /* ---------- the hand ---------- */
 
-    async function playLoop() {
+    /* ---------- save & resume ---------- */
+
+    const SAVE_KEY = 'nq.classic.save';
+
+    /** Snapshot the game at a safe point so a reload carries on from here. */
+    function checkpoint(pos) {
+        S.resume = pos;
+        try {
+            const copy = Object.assign({}, S, { token: null, log: [] });
+            localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, S: copy }));
+        } catch (e) { /* private mode */ }
+    }
+
+    function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } }
+
+    function loadSave() {
+        try {
+            const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+            if (d && d.v === 1 && d.S && d.S.resume && Array.isArray(d.S.wall)) return d.S;
+        } catch (e) { /* corrupt */ }
+        return null;
+    }
+
+    /** True while a hand is actually being played (not between hands). */
+    const midHand = () => !!(S && S.resume && !S.resume.next);
+
+    async function playLoop(resume) {
         const token = (S.token = {});
+        let pos = resume && !resume.next ? resume : null;
+        if (resume && resume.next && resume.coins) {
+            const amt = await payCoins(resume.coins);
+            if (amt) toast('Last hand settled: ' + (amt > 0 ? '+' : '−') + fmt(Math.abs(amt)) + ' coins');
+        }
         for (;;) {
-            const result = await playHand(token);
+            const result = await playHand(token, pos);
+            pos = null;
             if (S.token !== token) return;
             const over = settle(result);
-            if (result) result.coins = await settleCoins(result);
+            const coins = coinClaim(result);
+            checkpoint({ next: true, coins });
+            if (result) result.coins = coins ? await payCoins(coins) : null;
             if (S.token !== token) return;
+            if (over) clearSave(); else checkpoint({ next: true });
+            sfx[result && !result.draw ? (result.winner === 0 ? 'win' : 'lose') : 'lose']();
             await showHandResult(result, over);
             if (S.token !== token) return;
             if (over) { showGameOver(); return; }
         }
     }
 
-    async function playHand(token) {
-        S.handNo++;
-        S.wall = shuffle(Array.from({ length: 144 }, (_, i) => i));
-        S.front = 0; S.back = S.wall.length;
-        S.last = null; S.drawn = null; S.log = [];
-        S.players.forEach((P, i) => {
-            Object.assign(P, { hand: [], melds: [], bonus: [], pond: [], seat: (i - S.dealer + 4) % 4 });
-        });
-        for (let r = 0; r < 13; r++) for (let i = 0; i < 4; i++) drawTile(S.players[(S.dealer + i) % 4], false);
-        log('Hand ' + S.handNo + '. ' + S.players[S.dealer].name + (S.dealer === 0 ? ' are' : ' is') + ' the dealer (East).');
+    async function playHand(token, resume) {
+        let cur, needDraw, afterKong, claimFor = null;
+        if (resume) {
+            ({ cur, needDraw, afterKong } = resume);
+            claimFor = resume.claim || null;
+            S.log = [];
+            log('Welcome back: hand ' + S.handNo + ' resumed.');
+        } else {
+            S.handNo++;
+            S.wall = shuffle(Array.from({ length: 144 }, (_, i) => i));
+            S.front = 0; S.back = S.wall.length;
+            S.last = null; S.drawn = null; S.log = [];
+            S.players.forEach((P, i) => {
+                Object.assign(P, { hand: [], melds: [], bonus: [], pond: [], seat: (i - S.dealer + 4) % 4 });
+            });
+            for (let r = 0; r < 13; r++) for (let i = 0; i < 4; i++) drawTile(S.players[(S.dealer + i) % 4], false);
+            log('Hand ' + S.handNo + '. ' + S.players[S.dealer].name + (S.dealer === 0 ? ' are' : ' is') + ' the dealer (East).');
+            cur = S.dealer; needDraw = true; afterKong = false;
+        }
         render();
 
-        let cur = S.dealer, needDraw = true, afterKong = false;
         for (;;) {
             if (S.token !== token) return null;
-            const P = S.players[cur];
-            if (needDraw) {
-                const id = drawTile(P, afterKong);
-                if (id === null) return { draw: true };
-                S.drawn = P.human ? id : null;
-            }
-            S.turn = cur;
-            render();
-
-            const act = P.human
-                ? await humanTurn(P, { canWin: needDraw, afterKong })
-                : await aiTurn(P, { canWin: needDraw, afterKong });
-            if (S.token !== token) return null;
-
-            if (act.type === 'win') return { winner: cur, self: true, score: act.score };
-            if (act.type === 'kong') {
-                const tile = takeKind(P, act.k);
-                if (act.added) {
-                    const meld = P.melds.find((x) => x.type === 'pung' && x.kind === act.k);
-                    meld.type = 'kong'; meld.tiles.push(tile);
-                } else {
-                    const tiles = [tile, takeKind(P, act.k), takeKind(P, act.k), takeKind(P, act.k)];
-                    P.melds.push({ type: 'kong', kind: act.k, tiles, concealed: true });
+            if (!claimFor) {
+                checkpoint({ cur, needDraw, afterKong });
+                const P = S.players[cur];
+                if (needDraw) {
+                    const id = drawTile(P, afterKong);
+                    if (id === null) return { draw: true };
+                    S.drawn = P.human ? id : null;
                 }
-                log(P.name + ' declared a kong of ' + tileName(act.k) + '.');
-                needDraw = true; afterKong = true;
-                continue;
+                S.turn = cur;
+                render();
+
+                const act = P.human
+                    ? await humanTurn(P, { canWin: needDraw, afterKong })
+                    : await aiTurn(P, { canWin: needDraw, afterKong });
+                if (S.token !== token) return null;
+
+                if (act.type === 'win') return { winner: cur, self: true, score: act.score };
+                if (act.type === 'kong') {
+                    const tile = takeKind(P, act.k);
+                    if (act.added) {
+                        const meld = P.melds.find((x) => x.type === 'pung' && x.kind === act.k);
+                        meld.type = 'kong'; meld.tiles.push(tile);
+                    } else {
+                        const tiles = [tile, takeKind(P, act.k), takeKind(P, act.k), takeKind(P, act.k)];
+                        P.melds.push({ type: 'kong', kind: act.k, tiles, concealed: true });
+                    }
+                    log(P.name + ' declared a kong of ' + tileName(act.k) + '.');
+                    sfx.call();
+                    needDraw = true; afterKong = true;
+                    continue;
+                }
+
+                // Discard.
+                P.hand.splice(P.hand.indexOf(act.id), 1);
+                P.hand.sort((a, b) => a - b);
+                P.pond.push({ id: act.id });
+                S.last = { id: act.id, from: cur };
+                S.drawn = null;
+                afterKong = false;
+                log(P.name + ' discarded ' + tileName(kindOf(act.id)) + '.');
+                sfx.discard();
+                render();
+                claimFor = { from: cur, id: act.id };
+                checkpoint({ cur, needDraw: false, afterKong: false, claim: claimFor });
+                await sleep(speed() / 2);
+                if (S.token !== token) return null;
             }
 
-            // Discard.
-            P.hand.splice(P.hand.indexOf(act.id), 1);
-            P.hand.sort((a, b) => a - b);
-            P.pond.push({ id: act.id });
-            S.last = { id: act.id, from: cur };
-            S.drawn = null;
-            afterKong = false;
-            log(P.name + ' discarded ' + tileName(kindOf(act.id)) + '.');
-            render();
-            await sleep(speed() / 2);
-            if (S.token !== token) return null;
-
-            const claim = await resolveClaims(cur, act.id, token);
+            const { from, id } = claimFor;
+            claimFor = null;
+            const D = S.players[from];
+            const claim = await resolveClaims(from, id, token);
             if (S.token !== token) return null;
             if (claim) {
                 const Q = S.players[claim.p];
                 if (claim.type === 'win') {
-                    Q.hand.push(act.id);
-                    return { winner: claim.p, self: false, from: cur, score: claim.score };
+                    Q.hand.push(id);
+                    return { winner: claim.p, self: false, from, score: claim.score };
                 }
-                P.pond[P.pond.length - 1].claimed = true;
-                const k = kindOf(act.id);
+                D.pond[D.pond.length - 1].claimed = true;
+                const k = kindOf(id);
                 let tiles;
-                if (claim.type === 'chow') tiles = claim.chow.map((x) => (x === k ? act.id : takeKind(Q, x)));
-                else tiles = [act.id].concat(Array.from({ length: claim.type === 'kong' ? 3 : 2 }, () => takeKind(Q, k)));
+                if (claim.type === 'chow') tiles = claim.chow.map((x) => (x === k ? id : takeKind(Q, x)));
+                else tiles = [id].concat(Array.from({ length: claim.type === 'kong' ? 3 : 2 }, () => takeKind(Q, k)));
                 Q.melds.push({ type: claim.type, kind: claim.type === 'chow' ? claim.chow[0] : k, tiles, concealed: false });
                 log(Q.name + ' called ' + claim.type + '!');
                 flash(claim.p, claim.type);
+                sfx.call();
                 S.last = null;
                 cur = claim.p;
                 needDraw = claim.type === 'kong';
                 afterKong = needDraw;
                 continue;
             }
-            cur = (cur + 1) % 4;
+            cur = (from + 1) % 4;
             needDraw = true;
         }
     }
 
     async function aiTurn(P, ctx) {
+        status(P.name + ' is thinking…');
         await sleep(speed());
+        status('');
         if (ctx.canWin) {
             const sc = scoreHand(P, { self: true, afterKong: ctx.afterKong, lastTile: remaining() === 0 });
             if (sc && sc.faan >= MIN_FAAN) return { type: 'win', score: sc };
@@ -584,15 +658,19 @@
 
     /* ---------- you ---------- */
 
-    let pending = null; // resolver for the human's current decision
+    let pending = null;   // the human's current decision: { kind: 'turn' | 'claim', resolve, keys }
+    let armed = null;     // tile raised for a two-step discard
+    let using = [];       // hand tiles a hovered claim button would use
 
     function humanTurn(P, ctx) {
         const sc = ctx.canWin ? scoreHand(P, { self: true, afterKong: ctx.afterKong, lastTile: remaining() === 0 }) : null;
         const kongs = remaining() > 0 ? selfKongs(P) : [];
         const buttons = [];
-        if (sc && sc.faan >= MIN_FAAN) buttons.push(['Mahjong! (' + sc.faan + ' faan)', { type: 'win', score: sc }, 'btn-gold']);
-        for (const kg of kongs) buttons.push(['Kong ' + tileName(kg.k), { type: 'kong', k: kg.k, added: kg.added }]);
-        status(buttons.length ? 'Declare, or pick a tile to discard.' : 'Your turn: pick a tile to discard.');
+        if (sc && sc.faan >= MIN_FAAN) buttons.push({ label: 'Mahjong! (' + sc.faan + ' faan)', value: { type: 'win', score: sc }, cls: 'btn-gold', key: 'w' });
+        for (const kg of kongs) buttons.push({ label: 'Kong ' + tileName(kg.k), value: { type: 'kong', k: kg.k, added: kg.added }, key: 'k', uses: [kg.k] });
+        armed = null;
+        status(buttons.length ? 'Declare, or pick a tile to discard.' : 'Your turn: ' + (prefs.confirm ? 'tap a tile, then tap it again to discard.' : 'pick a tile to discard.'));
+        sfx.turn();
         return new Promise((resolve) => {
             pending = { kind: 'turn', resolve };
             actions(buttons, resolve);
@@ -602,54 +680,157 @@
 
     function humanClaim(opts, id) {
         const k = kindOf(id);
+        // Players can switch off chow prompts; wins, pungs and kongs always ask.
+        if (!prefs.chows && !opts.win && !opts.kong && !opts.pung) return Promise.resolve(null);
         const buttons = [];
-        if (opts.win) buttons.push(['Mahjong! (' + opts.win.faan + ' faan)', { type: 'win' }, 'btn-gold']);
-        if (opts.kong) buttons.push(['Kong', { type: 'kong' }]);
-        if (opts.pung) buttons.push(['Pung', { type: 'pung' }]);
-        for (const ch of opts.chows) buttons.push(['Chow ' + ch.map((x) => x % 9 + 1).join('-'), { type: 'chow', chow: ch }]);
-        buttons.push(['Pass', null]);
-        status('Claim the ' + tileName(k) + '?');
+        if (opts.win) buttons.push({ label: 'Mahjong! (' + opts.win.faan + ' faan)', value: { type: 'win' }, cls: 'btn-gold', key: 'w' });
+        if (opts.kong) buttons.push({ label: 'Kong', value: { type: 'kong' }, key: 'k', uses: [k] });
+        if (opts.pung) buttons.push({ label: 'Pung', value: { type: 'pung' }, key: 'p', uses: [k] });
+        opts.chows.forEach((ch, i) => buttons.push({
+            label: 'Chow ' + ch.map((x) => x % 9 + 1).join('-'), value: { type: 'chow', chow: ch }, key: i ? String(i + 1) : 'c',
+            uses: ch.filter((x) => x !== k),
+        }));
+        buttons.push({ label: 'Pass', value: null, key: ' ' });
+        statusHtml('Claim ' + tileHtml(id, 'mini') + ' ' + tileName(k) + '?');
+        sfx.ping();
         return new Promise((resolve) => {
             pending = { kind: 'claim', resolve };
             actions(buttons, resolve);
+            // Show what the first real option would use straight away.
+            const first = buttons.find((b) => b.uses);
+            using = first ? first.uses : [];
             render();
         });
     }
 
+    const KEY_HINT = { ' ': 'Space', w: 'W', k: 'K', p: 'P', c: 'C', 2: '2', 3: '3' };
+
     function actions(buttons, resolve) {
         const bar = $('mj-actions');
-        bar.replaceChildren(...buttons.map(([label, value, cls]) => {
+        pending.keys = {};
+        bar.replaceChildren(...buttons.map((btn) => {
             const b = document.createElement('button');
             b.type = 'button';
-            b.className = 'btn ' + (cls || '');
-            b.textContent = label;
-            b.addEventListener('click', () => { finish(); resolve(value); });
+            b.className = 'btn ' + (btn.cls || '');
+            b.innerHTML = btn.label.replace(/[<>&]/g, '') + (btn.key && KEY_HINT[btn.key] ? ' <kbd>' + KEY_HINT[btn.key] + '</kbd>' : '');
+            const go = () => { finish(); resolve(btn.value); };
+            b.addEventListener('click', go);
+            if (btn.uses) {
+                b.addEventListener('mouseenter', () => { using = btn.uses; render(); });
+                b.addEventListener('focus', () => { using = btn.uses; render(); });
+            }
+            if (btn.key) pending.keys[btn.key] = go;
             return b;
         }));
     }
 
     function finish() {
         pending = null;
+        armed = null;
+        using = [];
         $('mj-actions').replaceChildren();
         status('');
         suggestion = null;
     }
 
+    function discard(id) {
+        const resolve = pending.resolve;
+        finish();
+        resolve({ type: 'discard', id });
+    }
+
     function onHandClick(e) {
         const t = e.target.closest('[data-id]');
         if (!t || !pending || pending.kind !== 'turn') return;
-        const resolve = pending.resolve;
-        finish();
-        resolve({ type: 'discard', id: +t.dataset.id });
+        const id = +t.dataset.id;
+        if (prefs.confirm && armed !== id) {
+            armed = id;
+            sfx.click();
+            status('Tap ' + tileName(kindOf(id)) + ' again to discard it.');
+            return render();
+        }
+        discard(id);
+    }
+
+    /** Your hand in display order: sorted, newest draw last. */
+    function handOrder() {
+        const me = S.players[0];
+        const sorted = me.hand.filter((id) => id !== S.drawn).sort((a, b) => a - b);
+        return S.drawn !== null && me.hand.includes(S.drawn) ? sorted.concat(S.drawn) : sorted;
+    }
+
+    function onKey(e) {
+        if (e.target.matches('input, select, textarea') || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || !pending) return;
+        const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (pending.kind === 'claim') {
+            const fn = pending.keys[key] || (key === 'Escape' ? pending.keys[' '] : null);
+            if (fn) { e.preventDefault(); fn(); }
+            return;
+        }
+        if (pending.keys[key]) { e.preventDefault(); return pending.keys[key](); }
+        const order = handOrder();
+        if (key === 'ArrowLeft' || key === 'ArrowRight') {
+            e.preventDefault();
+            const i = order.indexOf(armed);
+            armed = order[i < 0 ? (key === 'ArrowLeft' ? order.length - 1 : 0) : (i + (key === 'ArrowLeft' ? -1 : 1) + order.length) % order.length];
+            sfx.click();
+            status('Enter discards ' + tileName(kindOf(armed)) + '.');
+            render();
+        } else if ((key === 'Enter' || key === ' ') && armed !== null) {
+            e.preventDefault();
+            discard(armed);
+        } else if (key === 'h') {
+            suggest();
+        } else if (key === 'Escape') {
+            armed = null; render();
+        }
     }
 
     let suggestion = null;
     function suggest() {
         if (!pending || pending.kind !== 'turn') return toast('Hints are for your turn.');
         suggestion = chooseDiscard(S.players[0]);
+        armed = suggestion;
         render();
-        toast('Suggested discard: ' + tileName(kindOf(suggestion)));
+        toast('Suggested discard: ' + tileName(kindOf(suggestion)) + (prefs.confirm ? '. Tap it again to throw it.' : ''));
     }
+
+    /* ---------- settings & sound ---------- */
+
+    const PREFS_KEY = 'nq.classic.prefs';
+    const prefs = Object.assign({
+        sound: true,
+        fast: false,
+        chows: true,
+        confirm: window.matchMedia && window.matchMedia('(pointer: coarse)').matches,
+    }, (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } })());
+    const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
+
+    let audio = null;
+    function tone(freq, start, dur, type, gain) {
+        if (!prefs.sound) return;
+        try {
+            audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+            if (audio.state === 'suspended') audio.resume();
+            const t0 = audio.currentTime + start, osc = audio.createOscillator(), g = audio.createGain();
+            osc.type = type || 'sine';
+            osc.frequency.value = freq;
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.exponentialRampToValueAtTime(gain || 0.08, t0 + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            osc.connect(g).connect(audio.destination);
+            osc.start(t0); osc.stop(t0 + dur + 0.02);
+        } catch (e) { /* no audio */ }
+    }
+    const sfx = {
+        click: () => tone(900, 0, 0.05, 'triangle', 0.04),
+        discard: () => { tone(220, 0, 0.08, 'square', 0.03); tone(140, 0.02, 0.1, 'triangle', 0.05); },
+        turn: () => tone(660, 0, 0.12, 'sine', 0.05),
+        ping: () => { tone(740, 0, 0.1, 'sine', 0.05); tone(990, 0.08, 0.12, 'sine', 0.04); },
+        call: () => { tone(392, 0, 0.18, 'triangle', 0.07); tone(523, 0, 0.18, 'triangle', 0.06); tone(659, 0.05, 0.22, 'triangle', 0.05); },
+        win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.3, 'triangle', 0.07)),
+        lose: () => { tone(330, 0, 0.25, 'sine', 0.05); tone(262, 0.18, 0.35, 'sine', 0.05); },
+    };
 
     /** Tiles that would complete your hand right now (shown when you're one away). */
     function waits(P) {
@@ -684,10 +865,17 @@
         });
 
         const me = S.players[0];
-        const sorted = me.hand.filter((id) => id !== S.drawn).sort((a, b) => a - b);
-        const sug = suggestion;
-        $('mj-hand').innerHTML = sorted.map((id) => tileHtml(id, id === sug ? 'suggest' : '')).join('')
-            + (S.drawn !== null && me.hand.includes(S.drawn) ? '<span class="mj-gap"></span>' + tileHtml(S.drawn, 'drawn' + (S.drawn === sug ? ' suggest' : '')) : '');
+        // Highlight the tiles a claim would use: every tile of the kind for a pung/kong, one of each for a chow.
+        const order = handOrder(), drawnLast = S.drawn !== null && me.hand.includes(S.drawn);
+        const use = new Set(), want = using.length > 1 ? using.slice() : null;
+        for (const id of order) {
+            const k = kindOf(id);
+            if (!want) { if (using.length && k === using[0]) use.add(id); continue; }
+            const i = want.indexOf(k);
+            if (i >= 0) { use.add(id); want.splice(i, 1); }
+        }
+        const cls = (id) => [id === suggestion ? 'suggest' : '', id === armed ? 'armed' : '', use.has(id) ? 'use' : ''].join(' ');
+        $('mj-hand').innerHTML = order.map((id, i) => (drawnLast && i === order.length - 1 ? '<span class="mj-gap"></span>' : '') + tileHtml(id, cls(id) + (id === S.drawn ? ' drawn' : ''))).join('');
         $('mj-hand').classList.toggle('active', !!(pending && pending.kind === 'turn'));
 
         $('mj-wall').textContent = remaining();
@@ -700,6 +888,7 @@
     }
 
     function status(msg) { $('mj-status').textContent = msg; }
+    function statusHtml(html) { $('mj-status').innerHTML = html; }
 
     function log(msg) {
         S.log.push(msg);
@@ -763,19 +952,24 @@
 
     $('mj-hand').addEventListener('click', onHandClick);
     $('mj-daily').addEventListener('click', claimDaily);
-    $('mj-table-select').addEventListener('change', () => {
-        if (S && S.handNo && !window.confirm('Switch tables? This game ends and a new one starts.')) { $('mj-table-select').value = S.table; return; }
+    $('mj-table-select').addEventListener('change', async () => {
+        if (S && !(await confirmLeave('Switch tables? This game ends and a new one starts.'))) { $('mj-table-select').value = S.table; return; }
         finish();
         newGame(+$('mj-rounds').value || 1);
     });
     $('mj-suggest').addEventListener('click', suggest);
-    $('mj-new').addEventListener('click', () => {
-        if (S && S.handNo && !window.confirm('Abandon this game and start a new one?')) return;
+    $('mj-new').addEventListener('click', async () => {
+        if (S && !(await confirmLeave('Abandon this game and start a new one?'))) return;
         finish();
         newGame(+$('mj-rounds').value || 1);
     });
-    const fast = $('mj-fast');
-    fast.addEventListener('change', () => { if (S) S.fast = fast.checked; });
+    for (const [id, key, after] of [['mj-fast', 'fast'], ['mj-sound', 'sound'], ['mj-chows', 'chows'], ['mj-confirm', 'confirm', () => { armed = null; render(); }]]) {
+        const box = $(id);
+        box.checked = !!prefs[key];
+        box.addEventListener('change', () => { prefs[key] = box.checked; savePrefs(); if (after) after(); });
+    }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('click', (e) => { const m = $('mj-menu'); if (m.open && !m.contains(e.target)) m.open = false; });
     $('mj-help-btn').addEventListener('click', () => $('mj-help').showModal());
     $('mj-help-close').addEventListener('click', () => $('mj-help').close());
     window.addEventListener('resize', render);
@@ -786,7 +980,16 @@
     try { const t = localStorage.getItem('nq.classic.table'); if (t) $('mj-table-select').value = t; } catch (e) { /* ignore */ }
     $('mj-table-select').addEventListener('change', () => { try { localStorage.setItem('nq.classic.table', $('mj-table-select').value); } catch (e) { /* ignore */ } });
     renderWallet();
-    newGame(1);
+    const saved = loadSave();
+    if (saved) {
+        S = saved;
+        $('mj-table-select').value = S.table;
+        $('mj-rounds').value = String(S.rounds);
+        render();
+        playLoop(S.resume);
+    } else {
+        newGame(1);
+    }
     if (!seen) $('mj-help').showModal();
 
     // Exposed for tests in the browser console.
